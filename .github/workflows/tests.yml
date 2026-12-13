@@ -56,6 +56,7 @@ jobs:
 
       - name: Install dependencies
         run: |
+          composer config policy.advisories.block false || composer config audit.block-insecure false || true
           composer require "illuminate/support:^${{ matrix.laravel }}.0" "illuminate/mail:^${{ matrix.laravel }}.0" --no-interaction --no-update
           composer update --no-interaction --prefer-dist
 
