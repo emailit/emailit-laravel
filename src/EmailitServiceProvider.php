@@ -31,10 +31,21 @@ class EmailitServiceProvider extends ServiceProvider
             __DIR__ . '/../config/emailit.php' => config_path('emailit.php'),
         ], 'emailit-config');
 
-        $this->app->make(MailManager::class)->extend('emailit', function () {
-            return new EmailitTransport(
-                $this->app->make(EmailitClient::class),
-            );
+        $this->callAfterResolving(MailManager::class, function (MailManager $mailManager) {
+            $mailManager->extend('emailit', function (array $config = []) {
+                if (! empty($config['api_key']) || ! empty($config['api_base'])) {
+                    $client = new EmailitClient([
+                        'api_key' => $config['api_key'] ?? $this->app['config']['emailit.api_key'],
+                        'api_base' => $config['api_base'] ?? $this->app['config']['emailit.api_base'] ?? EmailitClient::DEFAULT_API_BASE,
+                    ]);
+
+                    return new EmailitTransport($client);
+                }
+
+                return new EmailitTransport(
+                    $this->app->make(EmailitClient::class),
+                );
+            });
         });
     }
 }

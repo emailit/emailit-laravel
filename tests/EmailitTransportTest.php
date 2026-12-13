@@ -534,3 +534,89 @@ it('sends a full email with all fields populated', function () {
 
     $transport->send($email);
 });
+
+it('sets message id on SentMessage when response has id', function () {
+    $transport = createTransportWithMock(function ($emailService) {
+        $emailService->shouldReceive('send')
+            ->once()
+            ->andReturn(mockEmailResponse(['id' => 'msg_sent_456']));
+    });
+
+    $email = (new Email())
+        ->from('sender@example.com')
+        ->to('recipient@example.com')
+        ->subject('SentMessage ID Test')
+        ->text('body');
+
+    $sentMessage = $transport->send($email);
+
+    expect($sentMessage->getMessageId())->toBe('msg_sent_456');
+});
+
+it('sends inline attachments with content_id', function () {
+    $transport = createTransportWithMock(function ($emailService) {
+        $emailService->shouldReceive('send')
+            ->once()
+            ->withArgs(function (array $payload) {
+                return isset($payload['attachments'])
+                    && count($payload['attachments']) === 1
+                    && $payload['attachments'][0]['filename'] === 'logo.png'
+                    && $payload['attachments'][0]['content'] === base64_encode('png-bytes')
+                    && isset($payload['attachments'][0]['content_id'])
+                    && $payload['attachments'][0]['content_id'] !== '';
+            })
+            ->andReturn(mockEmailResponse());
+    });
+
+    $email = (new Email())
+        ->from('sender@example.com')
+        ->to('recipient@example.com')
+        ->subject('Inline Image')
+        ->html('<img src="cid:logo.png">')
+        ->embed('png-bytes', 'logo.png', 'image/png');
+
+    $transport->send($email);
+});
+
+it('sends a Laravel Mailable through the Mail facade using the emailit mailer', function () {
+    $emailService = Mockery::mock(EmailService::class);
+    $emailService->shouldReceive('send')
+        ->once()
+        ->withArgs(function (array $payload) {
+            return $payload['from'] === 'Laravel App <hello@example.com>'
+                && $payload['to'] === ['user@example.com']
+                && $payload['subject'] === 'Laravel Mail Integration'
+                && $payload['html'] === '<h1>Hello from Laravel</h1>';
+        })
+        ->andReturn(mockEmailResponse(['id' => 'msg_mailable_789']));
+
+    $client = Mockery::mock(EmailitClient::class);
+    $client->shouldReceive('emails')->andReturn($emailService);
+
+    $this->app->instance(EmailitClient::class, $client);
+    config()->set('mail.mailers.emailit', ['transport' => 'emailit']);
+    config()->set('mail.from', ['address' => 'hello@example.com', 'name' => 'Laravel App']);
+
+    $mailable = new class extends \Illuminate\Mail\Mailable {
+        public function envelope(): \Illuminate\Mail\Mailables\Envelope
+        {
+            return new \Illuminate\Mail\Mailables\Envelope(
+                subject: 'Laravel Mail Integration',
+            );
+        }
+
+        public function content(): \Illuminate\Mail\Mailables\Content
+        {
+            return new \Illuminate\Mail\Mailables\Content(
+                htmlString: '<h1>Hello from Laravel</h1>',
+            );
+        }
+    };
+
+    $sent = \Illuminate\Support\Facades\Mail::mailer('emailit')
+        ->to('user@example.com')
+        ->send($mailable);
+
+    expect($sent)->not->toBeNull()
+        ->and($sent->getMessageId())->toBe('msg_mailable_789');
+});

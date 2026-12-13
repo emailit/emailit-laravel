@@ -8,8 +8,8 @@ Laravel integration for the [Emailit](https://emailit.com) Email API. Provides a
 
 ## Requirements
 
-- PHP 8.1+
-- Laravel 10, 11, or 12
+- PHP 8.1+ (PHP 8.3+ for Laravel 13)
+- Laravel 10, 11, 12, or 13
 
 ## Installation
 

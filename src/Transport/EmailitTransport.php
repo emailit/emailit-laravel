@@ -7,8 +7,8 @@ use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\Message;
 use Symfony\Component\Mime\MessageConverter;
-use Symfony\Component\Mime\Part\DataPart;
 
 class EmailitTransport extends AbstractTransport
 {
@@ -21,9 +21,10 @@ class EmailitTransport extends AbstractTransport
     protected function doSend(SentMessage $message): void
     {
         $email = MessageConverter::toEmail($message->getOriginalMessage());
+        $from = $email->getFrom()[0] ?? $message->getEnvelope()->getSender();
 
         $payload = [
-            'from' => $this->formatAddress($email->getFrom()[0]),
+            'from' => $this->formatAddress($from),
             'to' => $this->formatAddresses($email->getTo()),
             'subject' => $email->getSubject(),
         ];
@@ -61,7 +62,13 @@ class EmailitTransport extends AbstractTransport
         $response = $this->client->emails()->send($payload);
 
         if (isset($response->id)) {
-            $message->getOriginalMessage()->getHeaders()->addTextHeader('X-Emailit-Email-ID', $response->id);
+            $messageId = (string) $response->id;
+            $message->setMessageId($messageId);
+
+            $originalMessage = $message->getOriginalMessage();
+            if ($originalMessage instanceof Message) {
+                $originalMessage->getHeaders()->addTextHeader('X-Emailit-Email-ID', $messageId);
+            }
         }
     }
 
@@ -117,12 +124,19 @@ class EmailitTransport extends AbstractTransport
 
         foreach ($email->getAttachments() as $attachment) {
             $headers = $attachment->getPreparedHeaders();
+            $filename = $headers->getHeaderParameter('Content-Disposition', 'filename') ?? 'attachment';
 
-            $attachments[] = [
-                'filename' => $headers->getHeaderParameter('Content-Disposition', 'filename') ?? 'attachment',
+            $item = [
+                'filename' => $filename,
                 'content' => base64_encode($attachment->getBody()),
                 'content_type' => $headers->get('Content-Type')?->getBodyAsString() ?? 'application/octet-stream',
             ];
+
+            if ($headers->getHeaderBody('Content-Disposition') === 'inline') {
+                $item['content_id'] = $attachment->hasContentId() ? $attachment->getContentId() : $filename;
+            }
+
+            $attachments[] = $item;
         }
 
         return $attachments;

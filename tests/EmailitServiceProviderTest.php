@@ -47,6 +47,16 @@ it('registers the emailit mail transport', function () {
     expect($transport)->toBeInstanceOf(EmailitTransport::class);
 });
 
+it('supports per-mailer api_key override on the mail transport', function () {
+    $manager = $this->app->make(MailManager::class);
+    $transport = $manager->createSymfonyTransport([
+        'transport' => 'emailit',
+        'api_key' => 'mailer-specific-key',
+    ]);
+
+    expect($transport)->toBeInstanceOf(EmailitTransport::class);
+});
+
 it('publishes the config file', function () {
     $provider = new EmailitServiceProvider($this->app);
 
